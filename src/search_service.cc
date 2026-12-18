@@ -4,6 +4,7 @@
 #include <malloc.h>
 #endif
 
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
@@ -23,8 +24,6 @@ namespace search_engine {
 
 namespace {
 
-// Reads a "<key>:   <value> kB" line from /proc/self/status and returns the
-// value in MB, or -1 when unavailable. Linux only; never throws.
 double ReadProcStatusMb(const std::string& key) {
 #ifdef __linux__
   try {
@@ -51,20 +50,17 @@ std::string FormatMb(double mb) {
   return buf;
 }
 
-}  // namespace
+}
 
 SearchService::SearchService(Config config)
     : config_(std::move(config)),
       ollama_client_(config_.ollama_host, config_.ollama_model,
                      std::chrono::milliseconds(config_.llm_timeout_ms)) {}
 
-// Claims the indexing flag with compare_exchange_strong and releases it in
-// the destructor, so the flag is reset on every exit path (Requirement 10.4).
 class SearchService::IndexingGuard {
  public:
   explicit IndexingGuard(std::atomic<bool>& flag) : flag_(flag) {
-    bool expected = false;
-    acquired_ = flag_.compare_exchange_strong(expected, true);
+    acquired_ = !flag_.exchange(true);
   }
   ~IndexingGuard() {
     if (acquired_) flag_.store(false);
@@ -85,8 +81,6 @@ IndexOutcome SearchService::BuildIndex(int num_threads,
   IndexingGuard guard(indexing_in_progress_);
   if (!guard.acquired()) return IndexOutcome::kAlreadyInProgress;
 
-  // The new index is built apart from the current one; searches keep using
-  // the old snapshot until PublishIndex swaps the pointer.
   IndexBuildResult result =
       IndexBuilder::Build(config_.dataset_dir, num_threads);
   PublishIndex(std::move(result.index), result.documents_indexed,
@@ -110,7 +104,6 @@ IndexOutcome SearchService::BuildIndex(int num_threads,
 QueryExpansion SearchService::ExpandQuery(const std::string& query) {
   QueryExpansion expansion;
 
-  // Unique original terms in order of appearance.
   std::unordered_set<std::string> seen;
   for (std::string& token : Tokenizer::Tokenize(query)) {
     if (seen.insert(token).second)
@@ -118,7 +111,6 @@ QueryExpansion SearchService::ExpandQuery(const std::string& query) {
   }
 
   if (config_.expansion_enabled) {
-    // No index lock is held while waiting for the LLM (Requirement 15.7).
     ExpansionResult llm =
         ollama_client_.Expand(query, expansion.original_terms);
     expansion.new_terms = std::move(llm.new_terms);
@@ -206,14 +198,10 @@ void SearchService::PublishIndex(std::shared_ptr<const InvertedIndex> next,
     stats_.index_build_time_ms = build_time_ms;
     stats_.threads_used = threads;
   }
-  // The lock is released; the old index (a large destructor) is freed here,
-  // outside the mutex, unless a running search still holds a snapshot.
   old_index.reset();
 #ifdef __GLIBC__
-  // Returns memory of the old index to the operating system: glibc does not
-  // give back freed memory from per-thread arenas on its own.
   malloc_trim(0);
 #endif
 }
 
-}  // namespace search_engine
+}

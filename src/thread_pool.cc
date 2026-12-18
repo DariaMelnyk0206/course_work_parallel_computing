@@ -1,6 +1,8 @@
 #include "thread_pool.h"
 
 #include <exception>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -8,16 +10,24 @@
 
 namespace search_engine {
 
-ThreadPool::ThreadPool(size_t num_threads, size_t capacity)
+ThreadPool::ThreadPool(std::size_t num_threads, std::size_t capacity)
     : capacity_(capacity) {
   if (num_threads == 0) num_threads = 1;
-  workers_.reserve(num_threads);
-  for (size_t i = 0; i < num_threads; ++i) {
+  for (std::size_t i = 0; i < num_threads; ++i) {
     workers_.emplace_back([this] { WorkerLoop(); });
   }
 }
 
 ThreadPool::~ThreadPool() { shutdown(); }
+
+std::future<void> ThreadPool::Submit(std::function<void()> task) {
+  auto packaged = std::make_shared<std::packaged_task<void()>>(std::move(task));
+  std::future<void> future = packaged->get_future();
+  if (!enqueue([packaged] { (*packaged)(); })) {
+    throw std::runtime_error("ThreadPool rejected the task");
+  }
+  return future;
+}
 
 bool ThreadPool::enqueue(std::function<void()> fn) {
   {
@@ -37,20 +47,18 @@ void ThreadPool::shutdown() {
     stopping_ = true;
   }
   cv_.notify_all();
-  // Workers drain the remaining queue before exiting; join them here.
   for (std::jthread& worker : workers_) {
-    if (worker.joinable()) worker.join();
+    worker.join();
   }
 }
 
 void ThreadPool::WorkerLoop() {
-  for (;;) {
+  while (true) {
     std::function<void()> task;
     {
       std::unique_lock<std::mutex> lock(mutex_);
       cv_.wait(lock, [this] { return stopping_ || !tasks_.empty(); });
-      if (tasks_.empty())
-        return;  // stopping_ is true and the queue is drained.
+      if (tasks_.empty()) return;
       task = std::move(tasks_.front());
       tasks_.pop();
     }
@@ -65,4 +73,4 @@ void ThreadPool::WorkerLoop() {
   }
 }
 
-}  // namespace search_engine
+}

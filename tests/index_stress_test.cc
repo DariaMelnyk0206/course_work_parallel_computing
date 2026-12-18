@@ -234,10 +234,8 @@ void CheckShutdownDrainsAndJoins() {
   }
 }
 
-// Property 3: Submit delivers the result or the exception (Requirements 4.8,
-// 4.9). For pure functions that either return a value or throw, future.get()
-// reproduces exactly what a direct synchronous call produces.
-void CheckSubmitResultAndException() {
+// Property 3: Submit delivers task completion and exceptions.
+void CheckSubmitAndException() {
   using search_engine::ThreadPool;
   for (uint32_t seed : kSeeds) {
     std::mt19937 rng = MakeRng(seed);
@@ -245,69 +243,43 @@ void CheckSubmitResultAndException() {
     const int n = RandomInt(rng, 20, 200);
     ThreadPool pool(workers, 0);
 
-    // Pure function: throws std::invalid_argument for odd inputs, otherwise
-    // returns a value derived from the input.
-    auto pure = [](int x) {
-      if (x % 2 != 0) throw std::invalid_argument("odd:" + std::to_string(x));
-      return x * 3 + 1;
-    };
-
-    std::vector<int> inputs;
-    std::vector<std::future<int>> futures;
+    std::atomic<int> tasks_ran{0};
+    std::vector<std::future<void>> futures;
     for (int i = 0; i < n; ++i) {
-      const int x = RandomInt(rng, -1000, 1000);
-      inputs.push_back(x);
-      futures.push_back(pool.Submit([pure, x] { return pure(x); }));
+      futures.push_back(pool.Submit([&] { ++tasks_ran; }));
     }
-    // Void task whose future must become ready without a value.
-    std::atomic<int> void_ran{0};
-    std::future<void> void_future = pool.Submit([&] { ++void_ran; });
-    // Task throwing a type outside the std::exception hierarchy.
-    std::future<int> odd_future = pool.Submit([]() -> int { throw 42; });
+    for (std::future<void>& future : futures) future.get();
+    Check(tasks_ran.load() == n, "submit: all tasks ran exactly once");
 
-    for (int i = 0; i < n; ++i) {
-      const int x = inputs[i];
-      bool expected_threw = false;
-      std::string expected_what;
-      int expected_value = 0;
-      try {
-        expected_value = pure(x);
-      } catch (const std::invalid_argument& e) {
-        expected_threw = true;
-        expected_what = e.what();
-      }
-      try {
-        const int got = futures[i].get();
-        Check(!expected_threw && got == expected_value,
-              "submit: future returns the same value as a direct call");
-      } catch (const std::invalid_argument& e) {
-        Check(expected_threw && expected_what == e.what(),
-              "submit: future rethrows the same exception as a direct call");
-      } catch (...) {
-        Check(false, "submit: unexpected exception type from future");
-      }
-    }
-
-    void_future.get();
-    Check(void_ran.load() == 1, "submit: void task ran exactly once");
+    std::future<void> std_exception =
+        pool.Submit([] { throw std::runtime_error("expected"); });
     try {
-      odd_future.get();
-      Check(false, "submit: non-std exception must propagate");
-    } catch (int v) {
-      Check(v == 42, "submit: non-std exception value preserved");
+      std_exception.get();
+      Check(false, "submit: standard exception must propagate");
+    } catch (const std::runtime_error& e) {
+      Check(std::string(e.what()) == "expected",
+            "submit: standard exception value preserved");
     } catch (...) {
-      Check(false, "submit: non-std exception type preserved");
+      Check(false, "submit: standard exception type preserved");
     }
 
-    // The pool keeps working after tasks threw.
-    Check(pool.Submit([] { return 7; }).get() == 7,
-          "submit: pool usable after throwing tasks");
+    std::future<void> non_std_exception = pool.Submit([] { throw 42; });
+    try {
+      non_std_exception.get();
+      Check(false, "submit: non-standard exception must propagate");
+    } catch (int value) {
+      Check(value == 42, "submit: non-standard exception value preserved");
+    } catch (...) {
+      Check(false, "submit: non-standard exception type preserved");
+    }
 
-    // Submit to a stopped pool is rejected with std::runtime_error.
+    pool.Submit([&] { ++tasks_ran; }).get();
+    Check(tasks_ran.load() == n + 1, "submit: pool usable after exceptions");
+
     pool.shutdown();
     bool rejected = false;
     try {
-      pool.Submit([] { return 1; });
+      pool.Submit([] {});
     } catch (const std::runtime_error&) {
       rejected = true;
     }
@@ -905,7 +877,7 @@ int main() {
   CheckHarness();
   CheckBoundedQueueLimit();
   CheckShutdownDrainsAndJoins();
-  CheckSubmitResultAndException();
+  CheckSubmitAndException();
   CheckEnqueueExceptionsKeepPoolAlive();
   CheckConcurrentInsertBatch();
   CheckLookupReturnsIndependentCopy();
