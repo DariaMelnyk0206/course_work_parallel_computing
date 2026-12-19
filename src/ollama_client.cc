@@ -15,7 +15,7 @@ namespace search_engine {
 
 namespace {
 constexpr size_t kMaxNewTerms = 10;
-}  // namespace
+}
 
 OllamaClient::OllamaClient(std::string host, std::string model,
                            std::chrono::milliseconds timeout)
@@ -30,7 +30,6 @@ ExpansionResult Fallback(const std::string& reason) {
   return result;
 }
 
-// Removes leading whitespace, then one case-insensitive "keywords:" prefix.
 std::string StripKeywordsPrefix(const std::string& text) {
   constexpr char kPrefix[] = "keywords:";
   constexpr size_t kPrefixLen = sizeof(kPrefix) - 1;
@@ -63,7 +62,7 @@ std::string JoinTerms(const std::vector<std::string>& terms) {
   return joined;
 }
 
-}  // namespace
+}
 
 ExpansionResult OllamaClient::Expand(
     const std::string& original_query,
@@ -72,7 +71,6 @@ ExpansionResult OllamaClient::Expand(
     using Clock = std::chrono::steady_clock;
     const Clock::time_point deadline = Clock::now() + timeout_;
 
-    // Queue stage: one LLM request at a time, bounded by the shared budget.
     std::unique_lock<std::timed_mutex> lock(generate_mutex_, std::defer_lock);
     if (!lock.try_lock_until(deadline)) {
       return Fallback("timed out waiting in the LLM queue");
@@ -84,7 +82,6 @@ ExpansionResult OllamaClient::Expand(
       return Fallback("budget exhausted before the HTTP call");
     }
 
-    // HTTP stage: the client timeouts equal the remaining budget.
     httplib::Client client(host_);
     client.set_connection_timeout(remaining);
     client.set_read_timeout(remaining);
@@ -181,4 +178,4 @@ std::string OllamaClient::BuildPrompt(const std::string& original_query) {
          original_query + "\n\nKeywords:";
 }
 
-}  // namespace search_engine
+}
