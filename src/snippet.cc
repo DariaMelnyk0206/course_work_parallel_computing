@@ -30,7 +30,7 @@ char ToLower(char c) {
   return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-}  // namespace
+}
 
 std::optional<std::string> BuildKwicSnippet(const std::string& file_path,
                                             uint32_t offset,
@@ -57,7 +57,6 @@ std::optional<std::string> BuildKwicSnippet(const std::string& file_path,
   const bool left_open = start > 0;
   const bool right_open = end < n;
 
-  // Verify the anchor term stands at the offset on token boundaries.
   const size_t a = offset - start;
   for (size_t i = 0; i < len; ++i) {
     if (ToLower(window[a + i]) != term[i]) return std::nullopt;
@@ -65,7 +64,6 @@ std::optional<std::string> BuildKwicSnippet(const std::string& file_path,
   if (a > 0 && IsAlnum(window[a - 1])) return std::nullopt;
   if (a + len < window.size() && IsAlnum(window[a + len])) return std::nullopt;
 
-  // Collapse whitespace runs, trim, and track the anchor span [ca, ce).
   std::string c;
   c.reserve(window.size());
   bool pending_space = false;
@@ -100,7 +98,6 @@ std::optional<std::string> BuildKwicSnippet(const std::string& file_path,
     rc = right_open || r < c.size();
   }
 
-  // Align to word boundaries on the sides that are cut.
   if (lc && (l == 0 || (c[l - 1] != ' ' && c[l] != ' '))) {
     size_t pos = l;
     while (pos < ca && c[pos] != ' ') ++pos;
@@ -109,7 +106,6 @@ std::optional<std::string> BuildKwicSnippet(const std::string& file_path,
   if (rc && (r == c.size() || (c[r - 1] != ' ' && c[r] != ' '))) {
     size_t pos = r;
     while (pos > ce && c[pos - 1] != ' ') --pos;
-    // pos is the start of the trailing partial word (or ce).
     r = pos > ce ? pos - 1 : ce;
   }
   while (l < ca && c[l] == ' ') ++l;
@@ -127,7 +123,6 @@ std::string MakeSnippet(const std::string& content) {
   const size_t offset = std::min(kMaxOffset, n / 4);
   size_t start = (n < offset + kWindow) ? 0 : offset;
 
-  // 1. Align the start to a word boundary.
   if (start > 0 && start < n && !IsSpace(content[start - 1]) &&
       !IsSpace(content[start])) {
     while (start < n && !IsSpace(content[start])) ++start;
@@ -135,16 +130,13 @@ std::string MakeSnippet(const std::string& content) {
   while (start < n && IsSpace(content[start])) ++start;
   size_t end = std::min(n, start + kWindow);
 
-  // 2. Align the end to a word boundary.
   if (end < n && end > start && !IsSpace(content[end]) &&
       !IsSpace(content[end - 1])) {
     size_t pos = end;
     while (pos > start && !IsSpace(content[pos - 1])) --pos;
-    // pos is the start of the trailing partial word; whitespace precedes it.
     if (pos > start) end = pos;
   }
 
-  // 3. Collapse whitespace runs and trim.
   std::string result;
   result.reserve(end > start ? end - start : 0);
   bool pending_space = false;
@@ -160,4 +152,4 @@ std::string MakeSnippet(const std::string& content) {
   return result;
 }
 
-}  // namespace search_engine
+}

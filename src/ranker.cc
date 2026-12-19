@@ -11,12 +11,11 @@ namespace search_engine {
 
 namespace {
 
-// Per-query accumulator (local to one Rank call).
 struct Accumulator {
   double numerator = 0.0;
   double anchor_weight = -1.0;
   uint32_t anchor_offset = 0;
-  size_t anchor_term_index = 0;  // Index into the filtered term list.
+  size_t anchor_term_index = 0;
 };
 
 struct ScoredDoc {
@@ -28,7 +27,7 @@ struct ScoredDoc {
 
 double RoundTo4Decimals(double value) { return std::round(value * 1e4) / 1e4; }
 
-}  // namespace
+}
 
 std::vector<RankedDocument> Ranker::Rank(const std::vector<WeightedTerm>& terms,
                                          const InvertedIndex& index, int top_k,
@@ -38,8 +37,6 @@ std::vector<RankedDocument> Ranker::Rank(const std::vector<WeightedTerm>& terms,
 
   const double document_count = static_cast<double>(index.DocumentCount());
 
-  // Terms with DF > 0 and their precomputed weight * IDF. Duplicate terms are
-  // counted once (Q is a set); the first occurrence wins.
   std::vector<double> term_weights;
   std::vector<std::vector<Posting>> postings;
   std::vector<const std::string*> term_names;
@@ -47,7 +44,7 @@ std::vector<RankedDocument> Ranker::Rank(const std::vector<WeightedTerm>& terms,
   for (const WeightedTerm& term : terms) {
     if (!seen.insert(term.term).second) continue;
     std::vector<Posting> list = index.Table().Lookup(term.term, term.hash);
-    if (list.empty()) continue;  // DF = 0: excluded everywhere.
+    if (list.empty()) continue;
     const double idf =
         std::log(1.0 + document_count / static_cast<double>(list.size()));
     term_weights.push_back(term.weight * idf);
@@ -55,14 +52,10 @@ std::vector<RankedDocument> Ranker::Rank(const std::vector<WeightedTerm>& terms,
     term_names.push_back(&term.term);
   }
 
-  // Same summation order as the per-document numerator, so a document
-  // matching every term gets exactly 1.0.
   double denominator = 0.0;
   for (double weight : term_weights) denominator += weight;
   if (denominator <= 0.0) return {};
 
-  // Terms are visited in expanded_terms order; the anchor is replaced only
-  // on a strictly larger weight, so on a tie the earlier term wins.
   std::unordered_map<uint32_t, Accumulator> accumulators;
   for (size_t i = 0; i < postings.size(); ++i) {
     for (const Posting& posting : postings[i]) {
@@ -102,4 +95,4 @@ std::vector<RankedDocument> Ranker::Rank(const std::vector<WeightedTerm>& terms,
   return results;
 }
 
-}  // namespace search_engine
+}

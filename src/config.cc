@@ -9,7 +9,6 @@
 namespace search_engine {
 namespace {
 
-// Returns the variable value, or nullptr if it is unset.
 const char* GetEnv(const char* name) { return std::getenv(name); }
 
 void WarnInvalid(const char* name, const std::string& value,
@@ -18,7 +17,6 @@ void WarnInvalid(const char* name, const std::string& value,
                           name + ", using default " + default_value);
 }
 
-// Reads an integer in [min, max]; keeps `*target` (the default) otherwise.
 void ReadInt(const char* name, int min, int max, int* target) {
   const char* raw = GetEnv(name);
   if (raw == nullptr) return;
@@ -35,7 +33,6 @@ void ReadInt(const char* name, int min, int max, int* target) {
   *target = parsed;
 }
 
-// Reads a non-empty string; keeps `*target` (the default) otherwise.
 void ReadString(const char* name, std::string* target) {
   const char* raw = GetEnv(name);
   if (raw == nullptr) return;
@@ -47,7 +44,7 @@ void ReadString(const char* name, std::string* target) {
   *target = value;
 }
 
-}  // namespace
+}
 
 Config Config::FromEnvironment() {
   Config config;
@@ -58,7 +55,6 @@ Config Config::FromEnvironment() {
   ReadString("OLLAMA_MODEL", &config.ollama_model);
   ReadInt("LLM_TIMEOUT_MS", 1, 3600000, &config.llm_timeout_ms);
   ReadInt("REQUEST_THREADS", 1, 4096, &config.request_threads);
-  // 0 selects an unbounded queue (ThreadPool capacity == 0).
   ReadInt("REQUEST_QUEUE", 0, 1000000, &config.request_queue);
   ReadInt("MAX_INDEX_THREADS", 1, 4096, &config.max_index_threads);
   ReadInt("TOP_K", 1, 10000, &config.top_k);
@@ -76,4 +72,4 @@ Config Config::FromEnvironment() {
   return config;
 }
 
-}  // namespace search_engine
+}

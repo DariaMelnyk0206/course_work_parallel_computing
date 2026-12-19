@@ -16,4 +16,4 @@ const DocumentTable& InvertedIndex::Documents() const { return documents_; }
 
 uint32_t InvertedIndex::DocumentCount() const { return document_count_; }
 
-}  // namespace search_engine
+}

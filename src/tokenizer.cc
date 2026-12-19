@@ -20,7 +20,7 @@ char ToLowerAscii(unsigned char c) {
   return static_cast<char>(c);
 }
 
-}  // namespace
+}
 
 std::vector<std::string> Tokenizer::Tokenize(const std::string& text) {
   std::vector<std::string> tokens;
@@ -34,7 +34,6 @@ std::vector<std::string> Tokenizer::Tokenize(const std::string& text) {
     size_t start = i;
     while (i < n && IsAsciiAlnum(static_cast<unsigned char>(text[i]))) ++i;
     size_t len = i - start;
-    // The whole maximal run is dropped when out of range (not split).
     if (len < kMinTokenLength || len > kMaxTokenLength) continue;
     std::string token;
     token.reserve(len);
@@ -70,4 +69,4 @@ std::vector<TokenOffset> Tokenizer::TokenizeWithOffsets(
   return tokens;
 }
 
-}  // namespace search_engine
+}

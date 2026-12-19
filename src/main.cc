@@ -12,8 +12,6 @@
 int main() {
   using search_engine::Logger;
 
-  // Block termination signals before any thread is created so that every
-  // thread inherits the mask and only the dedicated waiter receives them.
   sigset_t signals;
   sigemptyset(&signals);
   sigaddset(&signals, SIGINT);
@@ -32,8 +30,7 @@ int main() {
   });
 
   const bool ok = server.Listen();
-  // Wake the waiter if Listen() returned without a signal (e.g. bind error).
-  kill(getpid(), SIGTERM);  // Blocked everywhere but in sigwait...
+  kill(getpid(), SIGTERM);
   signal_waiter.join();
   if (!ok) Logger::Instance().Error("Server failed to start or stopped");
   return ok ? 0 : 1;

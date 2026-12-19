@@ -4,18 +4,17 @@
 
 namespace search_engine {
 
-DocumentTable::DocumentTable(size_t document_count)
+DocumentTable::DocumentTable(std::size_t document_count)
     : documents_(document_count) {}
 
-void DocumentTable::Set(uint32_t doc_id, DocumentInfo info) {
-  // Each task owns its slot exclusively, so no lock is needed.
+void DocumentTable::Set(std::uint32_t doc_id, DocumentInfo info) {
   documents_.at(doc_id) = std::move(info);
 }
 
-const DocumentInfo& DocumentTable::Get(uint32_t doc_id) const {
+const DocumentInfo& DocumentTable::Get(std::uint32_t doc_id) const {
   return documents_.at(doc_id);
 }
 
-size_t DocumentTable::Size() const { return documents_.size(); }
+std::size_t DocumentTable::Size() const { return documents_.size(); }
 
-}  // namespace search_engine
+}
